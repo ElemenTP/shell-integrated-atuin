@@ -26,7 +26,7 @@ set(ATUIN_SOURCE "AUTO" CACHE STRING
 # (not a cache entry) so bumping it here also takes effect in an existing build
 # directory; use -DATUIN_GIT_TAG_OVERRIDE for a one-off pin. A local
 # ATUIN_SOURCE checkout that differs only gets a warning.
-set(ATUIN_GIT_TAG "664af38a38942aadb8790b7c4cd4d323437b8a9c")
+set(ATUIN_GIT_TAG "1fe71072b56de40f7d9a07e204d19fb0b85f5b02")
 set(ATUIN_GIT_TAG_OVERRIDE "" CACHE STRING
     "Override ATUIN_GIT_TAG (Atuin commit/tag fetched when ATUIN_SOURCE=AUTO)")
 if(ATUIN_GIT_TAG_OVERRIDE)

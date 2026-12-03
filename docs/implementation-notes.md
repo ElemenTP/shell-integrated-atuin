@@ -168,7 +168,7 @@ octavo、output capture、daemon 与 server 的内部演进。与进程内集成
   `ATUIN_SESSION` / `ATUIN_SHLVL` / `ATUIN_HISTORY_ID`，它们不是 `Settings` 字段或
   会被忽略；`ATUIN_DATA_DIR`/`ATUIN_CONFIG_DIR` 的既有语义不变。
 
-### 1.5.1 上游 v18.24.2 → v18.25.1 变更审阅
+### 1.5.1 上游 v18.24.2 → v18.26.0 变更审阅
 
 v18.24.2 之后每个版本都在 `in-process` 分支上跟随 rebase，本节记录与进程内
 集成相关的那部分（其余是 threads/MCP/octavo/daemon 的内部演进，进程内
@@ -183,7 +183,10 @@ feature 不包含）。**已适配**：
 | 18.24.8：`config` 未知键告警（#4727，`settings/{aliases,unknown_keys}.rs`，`validate_str` 返回 `UnknownKeys`） | 只在 `atuin config`/`atuin config check`/`atuin doctor` 里使用，进程内路径不经过；`Settings::new()` 行为不变，`new_with_datadir` 的钉路径逻辑不受影响 |
 | 18.25.0：时间处理从 `time` 迁移到 `jiff`（#4765）：`History.timestamp` 变成 `jiff::Timestamp`，`Settings.timezone`/`TimeZoneSpec` 变成非 `Copy` 的 DST-aware 时区 | `session.rs::search` 把 `settings.timezone` **clone** 进 `OptFilters`（原来按值 move，新类型不再 `Copy`）；其余（历史写入、TUI 预览、相对时间）都由上游内部处理，`make_starting_history` 仍不传显式时间 |
 | 18.25.0：删除 `theme.max_depth`/`theme.debug`，`ThemeManager::from_settings` 移除（#4755） | 交互搜索改为 `ThemeManager::default()` + `load_theme(settings.theme.name)`，与 `atuin search` 一致；`[theme]` 现在只有 `name` |
-| 版本号 18.24.6 → 18.25.1（18.24.7/18.24.8/18.25.0/18.25.1 release） | `ATUIN_VERSION` 从 checkout 的 `Cargo.toml` 自动派生，`atuin_version()` 跟随；`ATUIN_GIT_TAG` 与 `rust_src/Cargo.lock` 随之 bump（本次新增 `jiff`，并按上游锁钉在 1.0.1） |
+| 18.26.0：剪贴板集中到 `atuin_common::clipboard`（#4836）：TUI 的 copy 键走 `clipboard::copy`，Linux 下由 `atuin __internal persist-clipboard` **helper 子进程**持有剪贴板，SSH 下退回 OSC 52；`atuin` crate 不再直接依赖 arboard | 进程内时当前进程是 zsh/pwsh，helper 会把 `/proc/self/exe` 当成 `atuin` 来启动，等于用 `__internal persist-clipboard` 调 shell。新增 `clipboard::copy_to_terminal`，Linux+`in-process` 直接发 OSC 52（与上游 SSH 路径一致）；macOS/Windows 仍走 arboard 直写（无需 helper）。helper 本身未改，CLI 行为不变 |
+| 18.26.0：`history list/last/search` 新增 `--style json|ndjson`（`ListMode::from_flags` 多一个参数） | 进程内不经过 `Cmd::run`/`print_list`，`session.rs` 无影响 |
+| 18.26.0：TUI 修复（窄终端布局、自定义列截断时的 preview、fuzzy ranking）、inspector 精确时间、theme 低对比度颜色、更多 secret patterns | 自动继承（TUI pty/搜索/secret 测试覆盖） |
+| 版本号 18.24.6 → 18.26.0（18.24.7/18.24.8/18.25.0/18.25.1/18.26.0 release） | `ATUIN_VERSION` 从 checkout 的 `Cargo.toml` 自动派生，`atuin_version()` 跟随；`ATUIN_GIT_TAG` 与 `rust_src/Cargo.lock` 随之 bump（18.25 新增 `jiff` 并按上游锁钉 1.0.1；18.26 因剪贴板模块新增 arboard 及其平台依赖） |
 
 **相关但进程内不提供（有意跳过）**：daemon 搜索索引重构与竞态修复（#4730）、
 `atuin pty-proxy` 在管道下不创建 pty、终端像素尺寸透传（#4734/#4619，进程内
@@ -191,7 +194,10 @@ feature 不包含）。**已适配**：
 `atuin resume` 绑定（进程内不绑定 AI resume）、`atuin setup` 重做与 Hub 登录
 引导、octavo→hub 重命名与 `atuin.lua` Teams 配置、threads/MCP/Hermes/Amp 等
 agent hook、nushell 的 helix 模式键位、`whats-new.txt` 文本更新（由上游 TUI
-自带）。
+自带）；18.26 的官方模板改动（bash 延迟绑定、nushell、PowerShell 用
+`[guid]::CreateVersion7()` 生成 `ATUIN_SESSION`）、mcfly 导入、`setup` 默认安装
+agent mods、ai-harness、`gen_completions` 输出目录：进程内不走官方模板，会话
+UUID 由 FFI 会话提供。
 
 ## 2. Rust FFI 层
 
@@ -709,7 +715,9 @@ zsh 测试逻辑不写进 CMake `COMMAND` 内联字符串。`${var}`、引号层
   `cargo metadata`）。cargo 会把锁当作权威版本，只补新增/冲突的包，其余保持不动
   —— v18.24.8 的锁只补了 `serde_ignored` 和 `atuin-common/config`；v18.25.1 的
   `jiff` 迁移新增 `jiff`（按上游 `Cargo.lock` 钉回 1.0.1，而不是当时最新的
-  1.0.2，保持与上游发布时验证过的版本一致）。不要用 `cargo update` 全量刷新：
+  1.0.2，保持与上游发布时验证过的版本一致）；v18.26.0 的剪贴板模块让 FFI
+  （`default-features = false`）也编进 arboard 及 x11/wayland 依赖，锁一次只多
+  该模块需要的包。不要用 `cargo update` 全量刷新：
   它会把几十个无关 crate 一起升级（见下一条 `locked-tripwire`）。
 - **`--locked`**：CMake 里的 `cargo build`/`cargo test` 都带 `--locked`。这不是
   洁癖：上游 atuin 依赖 `locked-tripwire`（专门用来阻止不带 `--locked` 的
