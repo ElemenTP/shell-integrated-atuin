@@ -168,7 +168,7 @@ octavo、output capture、daemon 与 server 的内部演进。与进程内集成
   `ATUIN_SESSION` / `ATUIN_SHLVL` / `ATUIN_HISTORY_ID`，它们不是 `Settings` 字段或
   会被忽略；`ATUIN_DATA_DIR`/`ATUIN_CONFIG_DIR` 的既有语义不变。
 
-### 1.5.1 上游 v18.24.2 → v18.27.0 变更审阅
+### 1.5.1 上游 v18.24.2 → v18.28.0 变更审阅
 
 v18.24.2 之后每个版本都在 `in-process` 分支上跟随 rebase，本节记录与进程内
 集成相关的那部分（其余是 threads/MCP/octavo/daemon 的内部演进，进程内
@@ -189,7 +189,11 @@ feature 不包含）。**已适配**：
 | 18.27.0：`history start` 拆分：`make_starting_history(settings, …)` → `build_starting_history(…)`（只丢空命令/前导空格/NUL），设置相关处理移到 `History::prepare_for_storage`（strip、`history_filter`、`cwd_filter`、`secrets_filter`） | `handle_start_with_cwd` 改为同样的两步：先 `build_starting_history`，再 `prepare_for_storage(settings)`。否则进程内会绕过全部过滤（命令末尾空白、history/cwd 过滤、secret 过滤都会被存入库）——FFI 的 C#/zsh 测试里"含 secret 的命令返回 null"就是这个回归的网 |
 | 18.27.0：新默认 feature `wrapped-gfx`（`atuin wrapped` 的 GPU/kitty/sixel 片头，`atuin-wrapped-gfx` 与 wgpu 仅在该 feature 下编译）、年底总结改版 | 进程内 FFI 不启用 `wrapped-gfx`；只有非可选的轻量 `atuin-wrapped-film`（driver feature）会进 FFI 依赖，wgpu 不会 |
 | 18.27.0：secret 正则懒编译 + daemon 侧过滤、`store_failed` 对负 exit code/daemon 生效、搜索 TUI（空结果 ultracompact 提示、静态 preview 多行、Windows 才做 PowerShell 高亮）、FTS5 按 NUL 切分 | 自动继承（历史写入/搜索/TUI 都走上游代码；secret 过滤见上一行） |
-| 版本号 18.24.6 → 18.27.0（18.24.7 … 18.27.0 release） | `ATUIN_VERSION` 从 checkout 的 `Cargo.toml` 自动派生，`atuin_version()` 跟随；`ATUIN_GIT_TAG` 与 `rust_src/Cargo.lock` 随之 bump（18.25 新增 `jiff` 并按上游锁钉 1.0.1；18.26 因剪贴板模块新增 arboard 及平台依赖；18.27 新增 `atuin-wrapped-film`） |
+| 18.28.0：设置新增 `[mcp] feedback`（`Settings.mcp`、`mcp_feedback_enabled()`，默认 true，只在官方 Hub 自动同步时生效） | 进程内不跑 MCP；`Settings::new()` 带上默认值即可，`new_with_datadir` 的路径钉法不受影响 |
+| 18.28.0：时间区间解析重构（删除 `settings::RangeEnd`/`ParseRangeEndError`；新增 `Dialect::parse_range` + 顶层 `atuin_client::time_range` 模块） | 进程内搜索仍把 `--before`/`--after` 原始字符串交给 `OptFilters` 解析，`session.rs` 无 API 变化 |
+| 18.28.0：CLI 错误不再打印两次（各 `run` 的 `#[instrument(err)]` 改为 `err(level = "debug")`） | 只是 CLI 日志级别；进程内不经过 `main` 的错误打印路径 |
+| 18.28.0：threads.db 体积优化（二进制 UUID、去掉冗余索引、16 KiB 页 checkpoint）、sync index gap 修复、`atuin.lua` org 改为可函数、账号重置/登录密码隐藏、wrapped 习惯数据修正、bash 的 stty 静音、`atuin-common` 磁盘可用空间统计 | 不在 `in-process` feature 集，或不影响进程内路径（磁盘空间统计随 `atuin-common` 自动继承） |
+| 版本号 18.24.6 → 18.28.0（18.24.7 … 18.28.0 release） | `ATUIN_VERSION` 从 checkout 的 `Cargo.toml` 自动派生，`atuin_version()` 跟随；`ATUIN_GIT_TAG` 与 `rust_src/Cargo.lock` 随之 bump（18.25 新增 `jiff` 并按上游锁钉 1.0.1；18.26 因剪贴板模块新增 arboard 及平台依赖；18.27 新增 `atuin-wrapped-film`；18.28 无新依赖，只跟随版本号） |
 
 **相关但进程内不提供（有意跳过）**：daemon 搜索索引重构与竞态修复（#4730）、
 `atuin pty-proxy` 在管道下不创建 pty、终端像素尺寸透传（#4734/#4619，进程内
@@ -201,7 +205,8 @@ agent hook、nushell 的 helix 模式键位、`whats-new.txt` 文本更新（由
 `[guid]::CreateVersion7()` 生成 `ATUIN_SESSION`）、mcfly 导入、`setup` 默认安装
 agent mods、ai-harness、`gen_completions` 输出目录；18.27 的 `wrapped-gfx`
 GPU 片头与年底总结改版、pty-proxy 的 Rex 集成、daemon 搜索索引重试、
-threads/amp/copilot 解析、octavo 线程摘录、`setup` 拆分：进程内不走官方模板，
+threads/amp/copilot 解析、octavo 线程摘录、`setup` 拆分；18.28 的 MCP feedback
+工具、`atuin.lua` 的 org、账号重置、threads.db 体积优化：进程内不走官方模板，
 会话 UUID 由 FFI 会话提供，这些功能也都不在 `in-process` 的 feature 集里。
 
 ## 2. Rust FFI 层
